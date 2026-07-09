@@ -66,7 +66,7 @@ Edge cases for the rate (step 2): a brand-new agent is measured only from the da
 
 ### 5.4 Capacity (default 5 per agent, editable)
 
-An at-capacity agent is never chosen while an on-shift teammate has slack; when the whole on-shift team is maxed, the overload policy (decision 2 in §3) applies. Capacity `0` opts an agent out of assignment entirely (leads who monitor but don't take tickets).
+An at-capacity agent is never chosen while a teammate in the same candidate pool has slack — on shift (tiers 1–2), among agents tied on the next shift start (tier 3), or in a no-schedules team (tier 4). Only when the whole pool is maxed does the overload policy (decision 2 in §3) apply. Capacity `0` opts an agent out of assignment entirely (leads who monitor but don't take tickets).
 
 ### 5.5 The fallback ladder (strict precedence; §5.3 picks the winner inside each tier)
 
