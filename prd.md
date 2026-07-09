@@ -1,6 +1,6 @@
 # Support Ticket Auto-Assignment — Product Requirements (Stage 1)
 
-**One-liner.** Support tickets today wait for a human to route them. This product assigns every new ticket to a team member automatically, based on who is available and how loaded they are.
+**One-liner.** Support tickets today wait for a human to route them. This product assigns every new ticket automatically — to whoever is available and least loaded when possible, otherwise to the next person to become available, explicitly flagged with an ETA.
 
 ## 1. Problem
 
@@ -31,12 +31,12 @@ The brief's two expectations — *"a new ticket is never left without an owner"*
 **Availability management UI** (no login/roles per the brief):
 
 - **Team & schedules** — create/edit agents (name, timezone, capacity, active toggle) and their weekly (day, start, end) rows in the agent's local time.
-- **Coverage** — a week-view of how many agents are available at each time, gaps highlighted, in a chosen timezone.
+- **Coverage** — a week-view of how many agents are available at each time, in a chosen timezone. Descriptive, not alarming: it shows where coverage is thin or zero without claiming which hours the team is *required* to cover.
 - **Assignments** — a log with each assignment's reason, plus minimal controls to exercise the lifecycle (create a test ticket, close a ticket).
 
 **Assignment API:**
 
-- **Assign:** given `company_id` + `ticket_id`, returns the chosen agent and the reason. The call **commits** and is **idempotent** per ticket (retries return the same owner without double-counting).
+- **Assign:** given `company_id` + `ticket_id`, returns the chosen agent and the reason. When nobody is on shift, the response also carries `next_available_at` (the assignee's next shift start) — the owner-plus-ETA promise is part of the contract, not prose. The call **commits** and is **idempotent** per ticket (retries return the same owner without double-counting).
 - **Close:** frees the agent's capacity; a closed ticket assigned again gets a fresh assignment.
 - Supporting endpoints for the UI (roster CRUD, log, coverage).
 
@@ -60,7 +60,7 @@ Per the brief's cut of one-off overrides, a lead marks a vacationing agent inact
 2. Tie → **lowest recent rate** (assignments ÷ scheduled hours, trailing 7 days) — evens out part-timers vs full-timers.
 3. Tie → **least recently assigned**; final tie → stable order (determinism).
 
-Edge cases for the rate (step 2): a brand-new agent is measured only from the day they joined; an agent with no scheduled hours in the week is compared on raw assignment counts; when ticket volume is low, everyone's rate is zero and the least-recently-assigned rule decides instead; an agent returning after time away has a low rate, so ties send work their way until they catch up — deliberate.
+Edge cases for the rate (step 2): a brand-new agent is measured only from the day they joined; an agent with no scheduled hours in the week is compared on raw assignment counts; when ticket volume is low, everyone's rate is zero and the least-recently-assigned rule decides instead; an agent returning from inactivity is measured only from re-activation (inactive time is excluded from the window, the same fresh-start rule as a new agent) — time away earns no artificial catch-up credit.
 
 *Why this order:* current workload must always outrank history — otherwise an agent who is "behind" for the week would keep receiving tickets while visibly buried. We also don't try to predict how long a ticket will take: we never see ticket content, and the open-ticket count corrects itself — an agent stuck on one long ticket keeps a high count and stops receiving new work.
 
@@ -80,7 +80,7 @@ An at-capacity agent is never chosen while an on-shift teammate has slack; when 
 | 5    | No assignable agents at all                               | refuse with explicit error | —                 |
 
 
-Two corners: an awake-but-maxed agent beats one whose shift starts in five minutes (strict ordering keeps decisions deterministic), and a team with no schedules still gets load-based assignment (tier 4).
+Two corners: an awake-but-maxed agent beats one whose shift starts in five minutes (strict ordering keeps decisions deterministic), and a team with no schedules still gets load-based assignment (tier 4) — but `NO_SCHEDULES` is a configuration problem, not routine routing: the API response and the UI surface it as a setup warning telling the lead to add schedules.
 
 ### 5.6 Explainability = a stored reason
 
@@ -89,7 +89,7 @@ Every assignment persists its reason code, a plain sentence ("Priya is on shift 
 ## 6. Assumptions
 
 - ~3–50 agents per company: the roster fits one screen; the engine evaluates every agent per call.
-- Required coverage is 24×7 (the brief has no business-hours concept); business-hours teams will see gaps that are fine for them — accepted limitation.
+- There is no required-coverage concept in v1 (the brief has none): the coverage view describes availability rather than alarming on gaps; configurable required hours are future work.
 - One team per company; companies and tickets are created outside this product.
 - Availability is evaluated at call time; DST edge cases follow the timezone library's standard behavior.
 
